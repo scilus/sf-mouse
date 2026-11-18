@@ -1,0 +1,58 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/scilus/nf-neuro/main/modules/meta-schema.json
+name: "preproc_applytopup"
+description: |
+  Apply a previously estimated topup susceptibility correction to a single image
+  acquired with the forward phase encoding. The acquisition parameters are rebuilt
+  from `meta.dir` (x, y or z) and `meta.readout` (seconds), with the reverse
+  acquisition as the opposite direction.
+keywords:
+  - topup
+  - applytopup
+  - distortion
+  - susceptibility
+tools:
+  - "FSL":
+      description: "FSL applytopup, part of the FMRIB Software Library."
+      homepage: "https://fsl.fmrib.ox.ac.uk/fsl/docs/#/diffusion/topup/"
+input:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information, with the forward phase
+        encoding axis `dir` (x, y or z) and the `readout` time in seconds,
+        e.g. `[ id:'test', dir:'y', readout:0.0147 ]`
+
+  - image:
+      type: file
+      description: Forward-acquired 3D or 4D image on the topup grid
+      pattern: "*.{nii,nii.gz}"
+
+  - fieldcoef:
+      type: file
+      description: Topup field coefficients, named `<ext.prefix_topup>_fieldcoef.nii.gz`
+      pattern: "*_fieldcoef.nii.gz"
+
+  - movpar:
+      type: file
+      description: Topup movement parameters, named `<ext.prefix_topup>_movpar.txt`
+      pattern: "*_movpar.txt"
+
+output:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information
+
+  - corrected:
+      type: file
+      description: Image corrected for susceptibility distortion
+      pattern: "*__topup_corrected.nii.gz"
+
+  - versions:
+      type: file
+      description: File containing software versions
+      pattern: "versions.yml"
+
+authors:
+  - "@jeremie-fouquet"
