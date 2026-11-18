@@ -114,8 +114,12 @@ in an environment with Nextflow, NumPy and nibabel. Set
 `SFMOUSE_REAL_TOPUP_TEST=1` to also run a synthetic topup/eddy integration test
 with Docker and the pinned `scilus/scilus:2.2.2` image. A representative
 paired acquisition remains necessary to assess correction quality.
-The installed eddy module carries a small local patch so fractional NaN
-percentages trigger its existing warning and cleanup.
+The installed eddy module carries a small local patch (`preproc-eddy.diff`) so
+fractional NaN percentages trigger its existing warning and cleanup, and so it
+accepts an optional brain mask as a last input (`[]` keeps the internal BET
+mask). A provided mask is binarized and used as is: it must be in the same
+space and grid as the DWI. This is pending upstream discussion in
+nf-neuro/modules#398.
 
 Configuration and input-discovery regression tests can be run with
 `python -m unittest discover -s test -v`. The resource tests exercise local
