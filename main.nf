@@ -4,8 +4,9 @@ include { PREPROC_SINGLEEDDY } from './modules/local/preproc/singleeddy/main.nf'
 include { TOPUP_EDDY } from './subworkflows/local/topup/main.nf'
 include { forwardInputs } from './subworkflows/local/topup/discovery.nf'
 include { UTILS_EXTRACTB0 } from './modules/nf-neuro/utils/extractb0/main.nf'
-include { NNUNET } from './subworkflows/local/nnunet/'
-include { BET } from './subworkflows/local/bet/main.nf'
+include { BRAIN_MASK } from './subworkflows/local/brain_mask/main.nf'
+include { brainMaskSettings } from './subworkflows/local/brain_mask/validation.nf'
+include { IMAGE_POWDERAVERAGE } from './modules/nf-neuro/image/powderaverage/main.nf'
 include { MOUSE_N4 } from './modules/local/mouse/n4/main.nf'
 include { IMAGE_RESAMPLE as RESAMPLE_DWI} from './modules/nf-neuro/image/resample/main.nf'
 include { IMAGE_RESAMPLE as RESAMPLE_MASK} from './modules/nf-neuro/image/resample/main.nf'
@@ -129,6 +130,8 @@ workflow {
         topupEnabled(params.use_gpu, 'use_gpu')
         topupB0Threshold(params.b0_threshold)
     }
+    // The invivo profile keeps its anatomical extraction behaviour
+    mask_settings = params.invivo ? [method: 'anat', input: 'anat'] : brainMaskSettings(params)
     // Define channel for multiqc files
     ch_multiqc_files = Channel.empty()
     ch_multiqc_config = Channel.fromPath("$projectDir/assets/multiqc_config.yml", checkIfExists: true)
@@ -154,7 +157,6 @@ workflow {
         }
     ch_ref_rgb = data.template_rgb
     ch_lut = data.lut
-    ch_bet = data.anat
     ch_mask = Channel.empty()
 
     if ( params.run_preqc ) {
@@ -209,22 +211,48 @@ workflow {
     }
     UTILS_EXTRACTB0(ch_after_eddy)
 
-    if (params.invivo) {
-        BET(ch_bet)
-        ch_mask = BET.out.mask
-    }
-    else if ( params.data_masked ) {
+    // Downstream brain mask: use the supplied mask or extract one after eddy.
+    // The invivo profile takes precedence and extracts from the anatomical image.
+    if ( params.data_masked && !params.invivo ) {
         ch_mask = data.mask
     }
     else {
-        ch_nnunet = ch_after_eddy.join(UTILS_EXTRACTB0.out.b0)
-        .join(data.mask, by: 0, remainder: true)
-                .map { meta, dwi, bval, bvec, b0, mask ->   
-                    [meta, dwi, bval, b0, mask ?: [   ]]}
-        
-        NNUNET(ch_nnunet)
-        
-        ch_mask = NNUNET.out.mask
+        ch_b0 = UTILS_EXTRACTB0.out.b0
+
+        // nnUNet uses a b0 and a powder average; an optional mask limits the average.
+        if ( mask_settings.method == 'nnunet' ) {
+            ch_powder_input = ch_after_eddy
+                .map { meta, dwi, bval, bvec -> [meta, dwi, bval] }
+                .join(data.mask, by: 0, remainder: true)
+                .filter { it[1] }
+                .map { meta, dwi, bval, mask -> [meta, dwi, bval, mask ?: [ ]] }
+            IMAGE_POWDERAVERAGE(ch_powder_input)
+            ch_avg_dwi = IMAGE_POWDERAVERAGE.out.pwd_avg
+        }
+        else {
+            // BRAIN_MASK's anatomical extractor does not use this tuple field.
+            ch_avg_dwi = ch_b0
+        }
+
+        // The anatomical extractor receives either the anatomical image or the b0.
+        if ( mask_settings.input == 'anat' ) {
+            ch_extractor_image = ch_b0
+                .join(data.anat, by: 0, remainder: true)
+                .filter { it[1] }
+                .map { meta, b0, anat ->
+                    if ( !anat ) error "${meta.id}: brain_mask_input anat requires an *anat.nii.gz file."
+                    [meta, anat]
+                }
+        }
+        else {
+            ch_extractor_image = ch_b0
+        }
+
+        ch_brain_mask_input = ch_b0
+            .join(ch_avg_dwi, by: 0)
+            .join(ch_extractor_image, by: 0)
+        BRAIN_MASK(ch_brain_mask_input, mask_settings.method)
+        ch_mask = BRAIN_MASK.out.mask
     }
 
     if ( params.run_n4 ) {

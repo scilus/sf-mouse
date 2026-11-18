@@ -35,7 +35,7 @@ process MOUSE_REGRIDMASK {
     """
     mrgrid -h
 
-    touch ${prefix}__dwi_n4.nii.gz
+    touch ${prefix}___mask.nii.gz
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
