@@ -34,7 +34,7 @@ workflow TOPUP_EDDY {
         .join(PREPROC_TOPUP.out.topup_fieldcoef, failOnMismatch: true, failOnDuplicate: true)
         .join(PREPROC_TOPUP.out.topup_movpart, failOnMismatch: true, failOnDuplicate: true)
         .map { meta, dwi, bval, bvec, corrected_b0s, fieldcoef, movpart ->
-            [meta, dwi, bval, bvec, [], [], [], corrected_b0s, fieldcoef, movpart]
+            [meta, dwi, bval, bvec, [], [], [], corrected_b0s, fieldcoef, movpart, []]
         }
     PREPROC_EDDY(ch_eddy)
     ch_corrected = PREPROC_EDDY.out.dwi_corrected

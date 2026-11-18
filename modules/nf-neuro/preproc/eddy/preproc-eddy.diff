@@ -1,9 +1,80 @@
 Changes in component 'nf-neuro/preproc/eddy'
-'modules/nf-neuro/preproc/eddy/meta.yml' is unchanged
+Changes in 'preproc/eddy/meta.yml':
+--- modules/nf-neuro/preproc/eddy/meta.yml
++++ modules/nf-neuro/preproc/eddy/meta.yml
+@@ -137,6 +137,16 @@
+         description: Text file - topup movpart
+         pattern: "*__movpar.txt"
+         ontologies: []
++    - mask:
++        type: file
++        description: |
++          Optional brain mask in the space of the DWI (and of the topup corrected b0s).
++          When provided (non-empty), it is binarized and used by Eddy instead of
++          the mask generated internally with BET. Pass `[]` to use BET.
++        pattern: "*.{nii,nii.gz}"
++        optional: true
++        ontologies:
++          - edam: http://edamontology.org/format_4001 # NIFTI format
+ output:
+   dwi_corrected:
+     - - meta:
+
 Changes in 'preproc/eddy/main.nf':
 --- modules/nf-neuro/preproc/eddy/main.nf
 +++ modules/nf-neuro/preproc/eddy/main.nf
-@@ -119,7 +119,7 @@
+@@ -5,7 +5,7 @@
+     container "scilus/scilus:2.2.2"
+ 
+     input:
+-        tuple val(meta), path(dwi), path(bval), path(bvec), path(rev_dwi), path(rev_bval), path(rev_bvec), path(corrected_b0s), path(topup_fieldcoef), path(topup_movpart)
++        tuple val(meta), path(dwi), path(bval), path(bvec), path(rev_dwi), path(rev_bval), path(rev_bvec), path(corrected_b0s), path(topup_fieldcoef), path(topup_movpart), path(mask)
+ 
+     output:
+         tuple val(meta), path("*__dwi_corrected.nii.gz")                , emit: dwi_corrected
+@@ -71,9 +71,14 @@
+     # If topup has been run before
+     if [[ -f "$topup_fieldcoef" ]]
+     then
+-        mrconvert $corrected_b0s b0_corrected.nii.gz -coord 3 0 -axes 0,1,2 ${nthreads_mrtrix}
+-        bet b0_corrected.nii.gz ${prefix}__b0_bet.nii.gz -m -R\
+-            -f $bet_topup_before_eddy_f
++        if [[ -f "$mask" ]]
++        then
++            fslmaths $mask -bin ${prefix}__b0_bet_mask.nii.gz -odt char
++        else
++            mrconvert $corrected_b0s b0_corrected.nii.gz -coord 3 0 -axes 0,1,2 ${nthreads_mrtrix}
++            bet b0_corrected.nii.gz ${prefix}__b0_bet.nii.gz -m -R\
++                -f $bet_topup_before_eddy_f
++        fi
+ 
+         scil_dwi_prepare_eddy_command \${dwi} \${bval} \${bvec} ${prefix}__b0_bet_mask.nii.gz\
+             --topup $prefix_topup --eddy_cmd $eddy_cmd\
+@@ -86,12 +91,17 @@
+     else
+         scil_dwi_extract_b0 \${dwi} \${bval} \${bvec} ${prefix}__b0.nii.gz --mean\
+             --b0_threshold $b0_thr_extract_b0 --skip_b0_check
+-        bet ${prefix}__b0.nii.gz ${prefix}__b0_bet.nii.gz -m -R -f $bet_prelim_f
+-        scil_volume_math convert ${prefix}__b0_bet_mask.nii.gz ${prefix}__b0_bet_mask.nii.gz --data_type uint8 -f
+-        maskfilter ${prefix}__b0_bet_mask.nii.gz dilate ${prefix}__b0_bet_mask_dilated.nii.gz\
+-            --npass $dilate_b0_mask_prelim_brain_extraction ${nthreads_mrtrix}
+-        scil_volume_math multiplication ${prefix}__b0.nii.gz ${prefix}__b0_bet_mask_dilated.nii.gz\
+-            ${prefix}__b0_bet.nii.gz --data_type float32 -f
++        if [[ -f "$mask" ]]
++        then
++            fslmaths $mask -bin ${prefix}__b0_bet_mask.nii.gz -odt char
++        else
++            bet ${prefix}__b0.nii.gz ${prefix}__b0_bet.nii.gz -m -R -f $bet_prelim_f
++            scil_volume_math convert ${prefix}__b0_bet_mask.nii.gz ${prefix}__b0_bet_mask.nii.gz --data_type uint8 -f
++            maskfilter ${prefix}__b0_bet_mask.nii.gz dilate ${prefix}__b0_bet_mask_dilated.nii.gz\
++                --npass $dilate_b0_mask_prelim_brain_extraction ${nthreads_mrtrix}
++            scil_volume_math multiplication ${prefix}__b0.nii.gz ${prefix}__b0_bet_mask_dilated.nii.gz\
++                ${prefix}__b0_bet.nii.gz --data_type float32 -f
++        fi
+ 
+         scil_dwi_prepare_eddy_command \${dwi} \${bval} \${bvec} ${prefix}__b0_bet_mask.nii.gz\
+             --eddy_cmd $eddy_cmd --b0_thr $b0_thr_extract_b0\
+@@ -119,7 +129,7 @@
      nb_nan=\$(mrcalc ${prefix}__dwi_corrected.nii.gz  -isnan - | mrstats - -quiet -output count -ignorezero -allvolumes)
      nan_percentage=\$(awk "BEGIN {print \${nb_nan} * 100 / \${nb_voxels}}")
  
@@ -15,7 +86,40 @@ Changes in 'preproc/eddy/main.nf':
 
 'modules/nf-neuro/preproc/eddy/environment.yml' is unchanged
 'modules/nf-neuro/preproc/eddy/tests/main.nf.test.snap' is unchanged
-'modules/nf-neuro/preproc/eddy/tests/main.nf.test' is unchanged
+Changes in 'preproc/eddy/tests/main.nf.test':
+--- modules/nf-neuro/preproc/eddy/tests/main.nf.test
++++ modules/nf-neuro/preproc/eddy/tests/main.nf.test
+@@ -41,7 +41,8 @@
+                     file("\${test_data_directory}/sub-01_dir-PA_dwi.bvec", checkIfExists: true),
+                     file("\${test_data_directory}/sub-01__corrected_b0s.nii.gz", checkIfExists: true),
+                     file("\${test_data_directory}/topup_results_fieldcoef.nii.gz", checkIfExists: true),
+-                    file("\${test_data_directory}/topup_results_movpar.txt", checkIfExists: true)
++                    file("\${test_data_directory}/topup_results_movpar.txt", checkIfExists: true),
++                    []
+                     ]
+                 }
+                 """
+@@ -80,7 +81,8 @@
+                     [],
+                     file("\${test_data_directory}/sub-01__corrected_b0s.nii.gz", checkIfExists: true),
+                     file("\${test_data_directory}/topup_results_fieldcoef.nii.gz", checkIfExists: true),
+-                    file("\${test_data_directory}/topup_results_movpar.txt", checkIfExists: true)]}
++                    file("\${test_data_directory}/topup_results_movpar.txt", checkIfExists: true),
++                    []]}
+                 """
+             }
+         }
+@@ -118,7 +120,8 @@
+                     file("\${test_data_directory}/sub-01_dir-PA_dwi.bvec", checkIfExists: true),
+                     file("\${test_data_directory}/sub-01__corrected_b0s.nii.gz", checkIfExists: true),
+                     file("\${test_data_directory}/topup_results_fieldcoef.nii.gz", checkIfExists: true),
+-                    file("\${test_data_directory}/topup_results_movpar.txt", checkIfExists: true)
++                    file("\${test_data_directory}/topup_results_movpar.txt", checkIfExists: true),
++                    []
+                     ]
+                 }
+                 """
+
 'modules/nf-neuro/preproc/eddy/tests/tags.yml' is unchanged
 'modules/nf-neuro/preproc/eddy/tests/nextflow.config' is unchanged
 ************************************************************

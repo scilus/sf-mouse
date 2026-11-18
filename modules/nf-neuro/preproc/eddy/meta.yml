@@ -137,6 +137,16 @@ input:
         description: Text file - topup movpart
         pattern: "*__movpar.txt"
         ontologies: []
+    - mask:
+        type: file
+        description: |
+          Optional brain mask in the space of the DWI (and of the topup corrected b0s).
+          When provided (non-empty), it is binarized and used by Eddy instead of
+          the mask generated internally with BET. Pass `[]` to use BET.
+        pattern: "*.{nii,nii.gz}"
+        optional: true
+        ontologies:
+          - edam: http://edamontology.org/format_4001 # NIFTI format
 output:
   dwi_corrected:
     - - meta:

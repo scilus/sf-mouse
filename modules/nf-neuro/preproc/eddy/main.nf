@@ -5,7 +5,7 @@ process PREPROC_EDDY {
     container "scilus/scilus:2.2.2"
 
     input:
-        tuple val(meta), path(dwi), path(bval), path(bvec), path(rev_dwi), path(rev_bval), path(rev_bvec), path(corrected_b0s), path(topup_fieldcoef), path(topup_movpart)
+        tuple val(meta), path(dwi), path(bval), path(bvec), path(rev_dwi), path(rev_bval), path(rev_bvec), path(corrected_b0s), path(topup_fieldcoef), path(topup_movpart), path(mask)
 
     output:
         tuple val(meta), path("*__dwi_corrected.nii.gz")                , emit: dwi_corrected
@@ -71,9 +71,14 @@ process PREPROC_EDDY {
     # If topup has been run before
     if [[ -f "$topup_fieldcoef" ]]
     then
-        mrconvert $corrected_b0s b0_corrected.nii.gz -coord 3 0 -axes 0,1,2 ${nthreads_mrtrix}
-        bet b0_corrected.nii.gz ${prefix}__b0_bet.nii.gz -m -R\
-            -f $bet_topup_before_eddy_f
+        if [[ -f "$mask" ]]
+        then
+            fslmaths $mask -bin ${prefix}__b0_bet_mask.nii.gz -odt char
+        else
+            mrconvert $corrected_b0s b0_corrected.nii.gz -coord 3 0 -axes 0,1,2 ${nthreads_mrtrix}
+            bet b0_corrected.nii.gz ${prefix}__b0_bet.nii.gz -m -R\
+                -f $bet_topup_before_eddy_f
+        fi
 
         scil_dwi_prepare_eddy_command \${dwi} \${bval} \${bvec} ${prefix}__b0_bet_mask.nii.gz\
             --topup $prefix_topup --eddy_cmd $eddy_cmd\
@@ -86,12 +91,17 @@ process PREPROC_EDDY {
     else
         scil_dwi_extract_b0 \${dwi} \${bval} \${bvec} ${prefix}__b0.nii.gz --mean\
             --b0_threshold $b0_thr_extract_b0 --skip_b0_check
-        bet ${prefix}__b0.nii.gz ${prefix}__b0_bet.nii.gz -m -R -f $bet_prelim_f
-        scil_volume_math convert ${prefix}__b0_bet_mask.nii.gz ${prefix}__b0_bet_mask.nii.gz --data_type uint8 -f
-        maskfilter ${prefix}__b0_bet_mask.nii.gz dilate ${prefix}__b0_bet_mask_dilated.nii.gz\
-            --npass $dilate_b0_mask_prelim_brain_extraction ${nthreads_mrtrix}
-        scil_volume_math multiplication ${prefix}__b0.nii.gz ${prefix}__b0_bet_mask_dilated.nii.gz\
-            ${prefix}__b0_bet.nii.gz --data_type float32 -f
+        if [[ -f "$mask" ]]
+        then
+            fslmaths $mask -bin ${prefix}__b0_bet_mask.nii.gz -odt char
+        else
+            bet ${prefix}__b0.nii.gz ${prefix}__b0_bet.nii.gz -m -R -f $bet_prelim_f
+            scil_volume_math convert ${prefix}__b0_bet_mask.nii.gz ${prefix}__b0_bet_mask.nii.gz --data_type uint8 -f
+            maskfilter ${prefix}__b0_bet_mask.nii.gz dilate ${prefix}__b0_bet_mask_dilated.nii.gz\
+                --npass $dilate_b0_mask_prelim_brain_extraction ${nthreads_mrtrix}
+            scil_volume_math multiplication ${prefix}__b0.nii.gz ${prefix}__b0_bet_mask_dilated.nii.gz\
+                ${prefix}__b0_bet.nii.gz --data_type float32 -f
+        fi
 
         scil_dwi_prepare_eddy_command \${dwi} \${bval} \${bvec} ${prefix}__b0_bet_mask.nii.gz\
             --eddy_cmd $eddy_cmd --b0_thr $b0_thr_extract_b0\
