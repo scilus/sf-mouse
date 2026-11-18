@@ -1,3 +1,4 @@
 .DS_Store
 .nextflow
 nextflow
+__pycache__/
