@@ -1,0 +1,25 @@
+---
+name: mouse_validatemask
+description: Validate mask values and grid against a reference image.
+keywords:
+  - mask
+  - validation
+input:
+  - meta:
+      type: map
+      description: Sample metadata
+  - reference:
+      type: file
+      description: DWI or b0 image defining the reference grid
+  - mask:
+      type: file
+      description: Three-dimensional nonempty mask
+output:
+  - mask:
+      type: file
+      description: Validated mask on the reference grid
+      pattern: "*__validated_mask.nii.gz"
+  - versions:
+      type: file
+      description: Software versions
+      pattern: versions.yml

@@ -77,7 +77,8 @@ class WorkflowTests(unittest.TestCase):
             "scil_gradients_validate_correct_eddy", "scil_dwi_concatenate", "mrconvert",
             "scil_dwi_prepare_eddy_command", "scil_header_print_info",
             "scil_viz_volume_screenshot", "convert", "uv", "antsRegistration", "flirt",
-            "mrinfo", "dwidenoise",
+            "mrinfo", "mrgrid", "dwidenoise", "scil_dwi_powder_average",
+            "N4BiasFieldCorrection", "antsMouseBrainExtraction", "fslmaths", "ImageMath",
         ):
             (mocks / name).symlink_to("/bin/true")
         self.env["PATH"] = str(mocks) + os.pathsep + self.env["PATH"]
@@ -91,6 +92,49 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("CORRECTED one ", output)
         self.assertIn("CORRECTED two ", output)
         self.assertEqual(output.count("CORRECTED "), 2)
+        self.assertIn("PREPROC_APPLYTOPUP", output)
+        self.assertIn("EDDY_BRAIN_MASK:NNUNET:IMAGE_POWDERAVERAGE", output)
+        self.assertIn("EDDY_BRAIN_MASK:NNUNET", output)
+        self.assertIn("VALIDATE_EDDY_MASK", output)
+        powder_tasks = [p.parent for p in (self.root / "work").glob("*/*/.command.sh")
+                        if "scil_dwi_powder_average" in p.read_text()]
+        self.assertEqual(len(powder_tasks), 2)
+        for task in powder_tasks:
+            self.assertEqual(len(list(task.glob("*__topup_corrected.nii.gz"))), 1)
+            self.assertTrue((task / "sample_dwi.bval").exists())
+
+    def test_anatomical_eddy_mask_uses_corrected_forward_b0(self):
+        self.create_stub_inputs()
+        output = self.run_nextflow(
+            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-stub-run", "--input", str(self.root / "input"), "--eddy_mask_method", "anat",
+        )
+        self.assertIn("PREPROC_EXTRACTFORWARDB0", output)
+        self.assertIn("EDDY_BRAIN_MASK:BET", output)
+        self.assertNotIn("PREPROC_APPLYTOPUP", output)
+        self.assertEqual(output.count("CORRECTED "), 2)
+
+    def test_supplied_eddy_masks_bypass_extraction(self):
+        self.create_stub_inputs()
+        for subject in ("one", "two"):
+            (self.root / "input" / subject / "sample_mask.nii.gz").touch()
+        output = self.run_nextflow(
+            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-stub-run", "--input", str(self.root / "input"), "--eddy_mask_method", "supplied",
+        )
+        self.assertIn("VALIDATE_EDDY_MASK", output)
+        self.assertNotIn("EDDY_BRAIN_MASK", output)
+        self.assertEqual(output.count("CORRECTED "), 2)
+
+    def test_missing_supplied_eddy_mask_fails(self):
+        self.create_stub_inputs()
+        (self.root / "input" / "one" / "sample_mask.nii.gz").touch()
+        result = self.invoke_nextflow(
+            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-stub-run", "--input", str(self.root / "input"), "--eddy_mask_method", "supplied",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("two: eddy_mask_method supplied requires an input mask", result.stdout + result.stderr)
 
     def test_custom_config_staged_for_each_subject(self):
         self.create_stub_inputs()
@@ -186,6 +230,7 @@ class WorkflowTests(unittest.TestCase):
         affine = np.diag([voxel_size, voxel_size, voxel_size, 1])
         nib.save(nib.Nifti1Image(dwi, affine), directory / "sample_dwi.nii.gz")
         nib.save(nib.Nifti1Image(reverse, affine), directory / "sample_dwi_reverse.nii.gz")
+        nib.save(nib.Nifti1Image((radius < 36).astype(np.uint8), affine), directory / "sample_mask.nii.gz")
         (directory / "sample_dwi.bval").write_text("0 " + " ".join(["1000"] * 8) + "\n")
         directions = np.array([
             [0, 1, 0, 0, 1, 1, 0, 1, -1],
@@ -216,6 +261,7 @@ class WorkflowTests(unittest.TestCase):
         output = self.run_nextflow(
             "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
             "-with-docker", "scilus/scilus:2.2.2", "--input", str(self.root / "input"),
+            "--eddy_mask_method", "supplied",
             *config_args,
         )
         topup_scripts = list((self.root / "work").glob("*/*/topup.sh"))

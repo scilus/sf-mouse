@@ -146,6 +146,24 @@
                 }
             }
         },
+        "brain_mask_options": {
+            "title": "Brain mask options",
+            "type": "object",
+            "description": "Options for the pre-eddy mask when topup is enabled.",
+            "properties": {
+                "eddy_mask_method": {
+                    "type": "string",
+                    "enum": ["nnunet", "anat", "supplied"],
+                    "default": "nnunet",
+                    "description": "Mask used before eddy when topup is enabled."
+                },
+                "eddy_b_range": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Optional eddy shell grouping range; otherwise eddy uses its default."
+                }
+            }
+        },
         "reconst_options": {
             "title": "Reconstruction options",
             "type": "object",
@@ -252,6 +270,9 @@
         },
         {
             "$ref": "#/$defs/topup_options"
+        },
+        {
+            "$ref": "#/$defs/brain_mask_options"
         },
         {
             "$ref": "#/$defs/reconst_options"

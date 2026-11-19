@@ -4,17 +4,17 @@ include { BET } from '../bet/main.nf'
 workflow BRAIN_MASK {
 
     take:
-        ch_images           // channel: [ val(meta), b0, avg_dwi, anat ]
+        ch_images           // channel: [ val(meta), dwi, bval, b0, mask ]
         method              // value: 'nnunet' or 'anat'
 
     main:
 
         if ( method == 'nnunet' ) {
-            NNUNET(ch_images.map { meta, b0, avg_dwi, anat -> [meta, avg_dwi, b0] })
+            NNUNET(ch_images)
             ch_mask = NNUNET.out.mask
         }
         else if ( method == 'anat' ) {
-            BET(ch_images.map { meta, b0, avg_dwi, anat -> [meta, anat] })
+            BET(ch_images.map { meta, dwi, bval, b0, mask -> [meta, b0] })
             ch_mask = BET.out.mask
         }
         else {

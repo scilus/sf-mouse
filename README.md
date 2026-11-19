@@ -121,6 +121,35 @@ mask). A provided mask is binarized and used as is: it must be in the same
 space and grid as the DWI. This is pending upstream discussion in
 nf-neuro/modules#398.
 
+#### Brain masks
+
+When topup is enabled, eddy uses its own pre-eddy mask. Set
+`--eddy_mask_method` to `nnunet` (default), `anat` (the mouse anatomical
+extractor applied to the corrected forward b0), or `supplied`. For nnUNet,
+the forward DWI is first corrected with `applytopup`, and its powder average
+and the corrected forward b0 are used as model inputs. The nnUNet weights
+were trained on ex-vivo mouse brains; visually check masks for in-vivo data.
+The binary mask actually used by eddy is published as `*_desc-eddy_mask.nii.gz`. This
+selection does not change the single-direction eddy path used without topup.
+
+The downstream mask remains independent and follows the existing pipeline
+behavior: the `invivo` profile uses the anatomical extractor on `*anat.nii.gz`,
+`data_masked` uses the supplied mask otherwise, and the default uses nnUNet.
+The anatomical mask must already be aligned to the DWI. A supplied eddy mask
+must be in post-topup forward-DWI space; a downstream supplied mask must be
+in post-eddy DWI space. Selecting the same file for both assumes it is suitable
+in both spaces. The eddy mask grid and values are checked, but spatial
+alignment must still be visually verified.
+The pre-eddy nnUNet powder average excludes b0 volumes using `b0_threshold`.
+For topup/eddy, `--eddy_b_range` optionally sets eddy's shell-grouping range;
+when omitted, eddy retains its own default. Choose this from the acquisition's
+shells rather than automatically equating it to `b0_threshold`.
+
+Run mask workflow tests with `python -m unittest discover -s test/brain_mask -v`
+in an environment with Nextflow, NumPy and nibabel. Set
+`SFMOUSE_REAL_MASK_TEST=1` to exercise mask validation
+using Docker and synthetic images.
+
 Configuration and input-discovery regression tests can be run with
 `python -m unittest discover -s test -v`. The resource tests exercise local
 execution and simulate SLURM submission; they do not require a SLURM cluster.
