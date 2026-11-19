@@ -78,7 +78,7 @@ class WorkflowTests(unittest.TestCase):
             "scil_dwi_prepare_eddy_command", "scil_header_print_info",
             "scil_viz_volume_screenshot", "convert", "uv", "antsRegistration", "flirt",
             "mrinfo", "mrgrid", "dwidenoise", "scil_dwi_powder_average",
-            "N4BiasFieldCorrection", "antsMouseBrainExtraction", "fslmaths", "ImageMath",
+            "N4BiasFieldCorrection", "antsMouseBrainExtraction", "fslmaths", "ImageMath", "multiqc",
         ):
             (mocks / name).symlink_to("/bin/true")
         self.env["PATH"] = str(mocks) + os.pathsep + self.env["PATH"]
@@ -112,6 +112,76 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("PREPROC_EXTRACTFORWARDB0", output)
         self.assertIn("EDDY_BRAIN_MASK:BET", output)
         self.assertNotIn("PREPROC_APPLYTOPUP", output)
+        self.assertEqual(output.count("CORRECTED "), 2)
+
+    def test_invivo_defaults_to_anatomical_eddy_mask(self):
+        self.create_stub_inputs()
+        output = self.run_nextflow(
+            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-stub-run", "--input", str(self.root / "input"), "--invivo",
+        )
+        self.assertIn("EDDY_BRAIN_MASK:BET", output)
+        self.assertNotIn("EDDY_BRAIN_MASK:NNUNET", output)
+        self.assertNotIn("PREPROC_APPLYTOPUP", output)
+        self.assertEqual(output.count("CORRECTED "), 2)
+        prepare_tasks = [p.parent for p in (self.root / "work").glob("*/*/.command.sh")
+                         if "N4BiasFieldCorrection -h" in p.read_text()]
+        self.assertEqual(len(prepare_tasks), 2)
+        for task in prepare_tasks:
+            self.assertEqual(len(list(task.glob("*__forward_b0.nii.gz"))), 1)
+
+    def test_invivo_profile_selects_anatomical_eddy_mask_in_main(self):
+        self.create_stub_inputs()
+        for subject in ("one", "two"):
+            (self.root / "input" / subject / "sample_anat.nii.gz").touch()
+        params = self.root / "params.json"
+        params.write_text(json.dumps({"run_denoising": False, "run_n4": False}))
+        output = self.run_nextflow(
+            "main.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-c", str(ROOT / "test/brain_mask/main.config"),
+            "-profile", "invivo", "-stub-run", "-params-file", str(params),
+            "--input", str(self.root / "input"),
+            "--outdir", str(self.root / "out"), "--run_topup",
+        )
+        self.assertIn("TOPUP_EDDY:EDDY_BRAIN_MASK:BET", output)
+        self.assertNotIn("TOPUP_EDDY:EDDY_BRAIN_MASK:NNUNET", output)
+        self.assertIn("BET:MOUSE_BRAINEXTRACTION", output)
+
+    def test_invivo_from_params_file_preserves_explicit_method(self):
+        self.create_stub_inputs()
+        params = self.root / "params.json"
+        params.write_text(json.dumps({"invivo": True, "eddy_mask_method": "nnunet"}))
+        output = self.run_nextflow(
+            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-stub-run", "-params-file", str(params), "--input", str(self.root / "input"),
+        )
+        self.assertIn("EDDY_BRAIN_MASK:NNUNET", output)
+        self.assertNotIn("EDDY_BRAIN_MASK:BET", output)
+        self.assertEqual(output.count("CORRECTED "), 2)
+
+    def test_invivo_explicit_nnunet_overrides_default(self):
+        self.create_stub_inputs()
+        output = self.run_nextflow(
+            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-stub-run", "--input", str(self.root / "input"),
+            "--invivo", "--eddy_mask_method", "nnunet",
+        )
+        self.assertIn("EDDY_BRAIN_MASK:NNUNET", output)
+        self.assertIn("PREPROC_APPLYTOPUP", output)
+        self.assertNotIn("EDDY_BRAIN_MASK:BET", output)
+        self.assertEqual(output.count("CORRECTED "), 2)
+
+    def test_invivo_explicit_supplied_overrides_default(self):
+        self.create_stub_inputs()
+        for subject in ("one", "two"):
+            (self.root / "input" / subject / "sample_mask.nii.gz").touch()
+        output = self.run_nextflow(
+            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-stub-run", "--input", str(self.root / "input"),
+            "--invivo", "--eddy_mask_method", "supplied",
+        )
+        self.assertIn("VALIDATE_EDDY_MASK", output)
+        self.assertNotIn("EDDY_BRAIN_MASK", output)
         self.assertEqual(output.count("CORRECTED "), 2)
 
     def test_supplied_eddy_masks_bypass_extraction(self):

@@ -22,7 +22,7 @@ class ConfigurationTests(unittest.TestCase):
         for expected in (
             "params.run_topup = false",
             "params.eddy_b_range = null",
-            "params.eddy_mask_method = 'nnunet'",
+            "params.eddy_mask_method = null",
             "params.topup_forward_phase_encoding = null",
             "params.topup_forward_readout = null",
             "params.topup_reverse_phase_encoding = null",
@@ -52,6 +52,8 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIn({"$ref": "#/$defs/brain_mask_options"}, schema["allOf"])
         properties = schema["$defs"]["brain_mask_options"]["properties"]
         self.assertEqual(properties["eddy_mask_method"]["enum"], ["nnunet", "anat", "supplied"])
+        self.assertNotIn("default", properties["eddy_mask_method"])
+        self.assertIn("anat for invivo data and nnunet otherwise", properties["eddy_mask_method"]["description"])
         self.assertEqual(properties["eddy_b_range"]["minimum"], 1)
 
     def test_eddy_range_is_passed_only_when_set(self):

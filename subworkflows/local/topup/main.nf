@@ -4,6 +4,7 @@ include { PREPROC_EDDY } from '../../../modules/nf-neuro/preproc/eddy/main.nf'
 include { PREPROC_APPLYTOPUP } from '../../../modules/local/preproc/applytopup/main.nf'
 include { PREPROC_EXTRACTFORWARDB0 } from '../../../modules/local/preproc/extractforwardb0/main.nf'
 include { BRAIN_MASK as EDDY_BRAIN_MASK } from '../brain_mask/main.nf'
+include { eddyMaskMethod } from '../brain_mask/validation.nf'
 include { MOUSE_VALIDATEMASK as VALIDATE_EDDY_MASK } from '../../../modules/local/mouse/validatemask/main.nf'
 include { prepareTopupInputs } from './metadata.nf'
 
@@ -15,9 +16,7 @@ workflow TOPUP_EDDY {
     input_masks
 
     main:
-    if (!(params.eddy_mask_method in ['nnunet', 'anat', 'supplied'])) {
-        error "eddy_mask_method must be one of nnunet, anat, supplied, got '${params.eddy_mask_method}'"
-    }
+    mask_method = eddyMaskMethod(params.eddy_mask_method, params.invivo)
     ch_reverse = original_dwi.map { meta, dwi, bval, bvec ->
         prepareTopupInputs(meta, dwi, params, log)
     }
@@ -42,7 +41,7 @@ workflow TOPUP_EDDY {
         .join(PREPROC_TOPUP.out.topup_fieldcoef, failOnMismatch: true, failOnDuplicate: true)
         .join(PREPROC_TOPUP.out.topup_movpart, failOnMismatch: true, failOnDuplicate: true)
 
-    if (params.eddy_mask_method == 'supplied') {
+    if (mask_method == 'supplied') {
         ch_eddy_masks = ch_eddy_inputs
             .map { meta, _dwi, _bval, _bvec, _b0s, _fieldcoef, _movpart -> [[id: meta.id], meta] }
             .join(input_masks, remainder: true, failOnDuplicate: true)
@@ -55,7 +54,7 @@ workflow TOPUP_EDDY {
     else {
         PREPROC_EXTRACTFORWARDB0(PREPROC_TOPUP.out.topup_corrected_b0s)
         ch_forward_b0 = PREPROC_EXTRACTFORWARDB0.out.b0
-        if (params.eddy_mask_method == 'nnunet') {
+        if (mask_method == 'nnunet') {
             PREPROC_APPLYTOPUP(ch_eddy_inputs.map { meta, dwi, _bval, _bvec, _b0s, fieldcoef, movpart ->
                 [meta, dwi, fieldcoef, movpart]
             })
@@ -68,7 +67,7 @@ workflow TOPUP_EDDY {
         else {
             ch_mask_images = ch_forward_b0.map { meta, b0 -> [meta, b0, [], b0, []] }
         }
-        EDDY_BRAIN_MASK(ch_mask_images, params.eddy_mask_method)
+        EDDY_BRAIN_MASK(ch_mask_images, mask_method)
         ch_eddy_masks = EDDY_BRAIN_MASK.out.mask
     }
     VALIDATE_EDDY_MASK(ch_eddy_inputs

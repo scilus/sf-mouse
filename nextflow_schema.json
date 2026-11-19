@@ -154,8 +154,7 @@
                 "eddy_mask_method": {
                     "type": "string",
                     "enum": ["nnunet", "anat", "supplied"],
-                    "default": "nnunet",
-                    "description": "Mask used before eddy when topup is enabled."
+                    "description": "Mask used before eddy when topup is enabled. Defaults to anat for invivo data and nnunet otherwise; anat extracts the mask from the corrected forward b0."
                 },
                 "eddy_b_range": {
                     "type": "integer",

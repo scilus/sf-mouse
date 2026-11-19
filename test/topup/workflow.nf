@@ -1,6 +1,8 @@
 include { TOPUP_EDDY } from '../../subworkflows/local/topup/main.nf'
 include { forwardInputs } from '../../subworkflows/local/topup/discovery.nf'
 
+params.invivo = false
+
 workflow {
     ch_dwi = Channel.fromPath("${params.input}/**/*dwi.{nii.gz,bval,bvec}")
         .map { path -> [path.parent.name, path] }

@@ -5,3 +5,8 @@ def brainMaskOption(value, String name, List allowed) {
     }
     option
 }
+
+def eddyMaskMethod(value, invivo) {
+    brainMaskOption(value == null ? (invivo ? 'anat' : 'nnunet') : value,
+        'eddy_mask_method', ['nnunet', 'anat', 'supplied'])
+}

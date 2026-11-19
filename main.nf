@@ -6,7 +6,7 @@ include { forwardInputs } from './subworkflows/local/topup/discovery.nf'
 include { UTILS_EXTRACTB0 } from './modules/nf-neuro/utils/extractb0/main.nf'
 include { NNUNET } from './subworkflows/local/nnunet/main.nf'
 include { BET } from './subworkflows/local/bet/main.nf'
-include { brainMaskOption } from './subworkflows/local/brain_mask/validation.nf'
+include { eddyMaskMethod } from './subworkflows/local/brain_mask/validation.nf'
 include { MOUSE_N4 } from './modules/local/mouse/n4/main.nf'
 include { IMAGE_RESAMPLE as RESAMPLE_DWI} from './modules/nf-neuro/image/resample/main.nf'
 include { IMAGE_RESAMPLE as RESAMPLE_MASK} from './modules/nf-neuro/image/resample/main.nf'
@@ -144,7 +144,7 @@ workflow {
         topupEnabled(params.use_gpu, 'use_gpu')
         topupB0Threshold(params.b0_threshold)
         eddyBRange(params.eddy_b_range)
-        brainMaskOption(params.eddy_mask_method, 'eddy_mask_method', ['nnunet', 'anat', 'supplied'])
+        eddyMaskMethod(params.eddy_mask_method, params.invivo)
     }
     // Define channel for multiqc files
     ch_multiqc_files = Channel.empty()
