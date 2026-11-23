@@ -47,8 +47,8 @@ class BrainMaskTests(unittest.TestCase):
         self.assertIn("MOUSE_BETNNUNET", output)
         self.assertNotIn("MOUSE_BRAINEXTRACTION", output)
 
-    def test_anat_method_runs_anatomical_extraction_only(self):
-        output = self.run_method("anat")
+    def test_antspynet_method_runs_extraction_only(self):
+        output = self.run_method("antspynet")
         self.assertIn("MASK subject subject_mask.nii.gz", output)
         self.assertIn("MOUSE_BRAINEXTRACTION", output)
         self.assertNotIn("MOUSE_BETNNUNET", output)
@@ -65,7 +65,7 @@ class BrainMaskTests(unittest.TestCase):
 
     def test_invalid_eddy_mask_method_is_rejected(self):
         self.assertIn(
-            "eddy_mask_method must be one of nnunet, anat, supplied",
+            "eddy_mask_method must be one of nnunet, antspynet, supplied",
             self.check_invalid("--run_topup", "--eddy_mask_method", "invalid"),
         )
 

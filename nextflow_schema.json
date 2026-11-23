@@ -153,8 +153,8 @@
             "properties": {
                 "eddy_mask_method": {
                     "type": "string",
-                    "enum": ["nnunet", "anat", "supplied"],
-                    "description": "Mask used before eddy when topup is enabled. Defaults to anat for invivo data and nnunet otherwise; anat extracts the mask from the corrected forward b0."
+                    "enum": ["nnunet", "antspynet", "supplied"],
+                    "description": "Method for generating the Eddy brain mask when Topup is enabled. Defaults to antspynet for invivo data and nnunet otherwise. antspynet runs antsMouseBrainExtraction on the Topup-corrected forward b=0 image; supplied uses the input mask."
                 },
                 "eddy_b_range": {
                     "type": "integer",

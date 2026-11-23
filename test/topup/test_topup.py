@@ -103,18 +103,18 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(len(list(task.glob("*__topup_corrected.nii.gz"))), 1)
             self.assertTrue((task / "sample_dwi.bval").exists())
 
-    def test_anatomical_eddy_mask_uses_corrected_forward_b0(self):
+    def test_antspynet_eddy_mask_uses_corrected_forward_b0(self):
         self.create_stub_inputs()
         output = self.run_nextflow(
             "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
-            "-stub-run", "--input", str(self.root / "input"), "--eddy_mask_method", "anat",
+            "-stub-run", "--input", str(self.root / "input"), "--eddy_mask_method", "antspynet",
         )
         self.assertIn("PREPROC_EXTRACTFORWARDB0", output)
         self.assertIn("EDDY_BRAIN_MASK:BET", output)
         self.assertNotIn("PREPROC_APPLYTOPUP", output)
         self.assertEqual(output.count("CORRECTED "), 2)
 
-    def test_invivo_defaults_to_anatomical_eddy_mask(self):
+    def test_invivo_defaults_to_antspynet_eddy_mask(self):
         self.create_stub_inputs()
         output = self.run_nextflow(
             "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),

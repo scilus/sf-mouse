@@ -5,7 +5,7 @@ workflow BRAIN_MASK {
 
     take:
         ch_images           // channel: [ val(meta), dwi, bval, b0, mask ]
-        method              // value: 'nnunet' or 'anat'
+        method              // value: 'nnunet' or 'antspynet'
 
     main:
 
@@ -13,7 +13,7 @@ workflow BRAIN_MASK {
             NNUNET(ch_images)
             ch_mask = NNUNET.out.mask
         }
-        else if ( method == 'anat' ) {
+        else if ( method == 'antspynet' ) {
             BET(ch_images.map { meta, dwi, bval, b0, mask -> [meta, b0] })
             ch_mask = BET.out.mask
         }

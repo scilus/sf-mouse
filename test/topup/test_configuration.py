@@ -51,9 +51,11 @@ class ConfigurationTests(unittest.TestCase):
         schema = json.loads((ROOT / "nextflow_schema.json").read_text())
         self.assertIn({"$ref": "#/$defs/brain_mask_options"}, schema["allOf"])
         properties = schema["$defs"]["brain_mask_options"]["properties"]
-        self.assertEqual(properties["eddy_mask_method"]["enum"], ["nnunet", "anat", "supplied"])
+        self.assertEqual(properties["eddy_mask_method"]["enum"], ["nnunet", "antspynet", "supplied"])
         self.assertNotIn("default", properties["eddy_mask_method"])
-        self.assertIn("anat for invivo data and nnunet otherwise", properties["eddy_mask_method"]["description"])
+        self.assertIn("antspynet for invivo data and nnunet otherwise", properties["eddy_mask_method"]["description"])
+        self.assertIn("Topup-corrected forward b=0", properties["eddy_mask_method"]["description"])
+        self.assertIn("antsMouseBrainExtraction", properties["eddy_mask_method"]["description"])
         self.assertEqual(properties["eddy_b_range"]["minimum"], 1)
 
     def test_eddy_range_is_passed_only_when_set(self):
