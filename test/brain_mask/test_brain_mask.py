@@ -69,6 +69,12 @@ class BrainMaskTests(unittest.TestCase):
             self.check_invalid("--run_topup", "--eddy_mask_method", "invalid"),
         )
 
+    def test_invalid_invivo_is_rejected(self):
+        self.assertIn(
+            "invivo must be true or false, got 'invalid'",
+            self.check_invalid("--invivo", "invalid"),
+        )
+
     def test_invalid_eddy_shell_range_is_rejected(self):
         for value in ("0", "nope", "150;echo"):
             with self.subTest(value=value):
@@ -77,7 +83,7 @@ class BrainMaskTests(unittest.TestCase):
                     self.check_invalid("--run_topup", "--eddy_b_range", value),
                 )
 
-    def run_main_mask(self, options, with_mask=False):
+    def run_main_mask(self, options, with_mask=False, cli_args=()):
         subject = self.root / "input" / "subject"
         subject.mkdir(parents=True)
         for name in ("sample_dwi.nii.gz", "sample_dwi.bval", "sample_dwi.bvec", "sample_anat.nii.gz"):
@@ -98,7 +104,7 @@ class BrainMaskTests(unittest.TestCase):
         config = self.root / "params.json"
         config.write_text(json.dumps(params))
         return self.nextflow("main.nf", "-c", str(ROOT / "test/brain_mask/main.config"),
-                             "-stub-run", "-params-file", str(config))
+                             "-stub-run", "-params-file", str(config), *cli_args)
 
     def test_main_default_uses_nnunet(self):
         result = self.run_main_mask({}, with_mask=True)
@@ -114,6 +120,24 @@ class BrainMaskTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("BET:MOUSE_BRAINEXTRACTION", result.stdout + result.stderr)
         self.assertNotIn("NNUNET:", result.stdout + result.stderr)
+
+    def test_main_cli_invivo_false_uses_nnunet(self):
+        result = self.run_main_mask({}, cli_args=("--invivo", "false"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("NNUNET:MOUSE_BETNNUNET", result.stdout + result.stderr)
+        self.assertNotIn("BET:MOUSE_BRAINEXTRACTION", result.stdout + result.stderr)
+
+    def test_main_cli_invivo_true_uses_antspynet(self):
+        result = self.run_main_mask({}, cli_args=("--invivo", "true"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("BET:MOUSE_BRAINEXTRACTION", result.stdout + result.stderr)
+        self.assertNotIn("NNUNET:", result.stdout + result.stderr)
+
+    def test_main_params_invivo_false_uses_nnunet(self):
+        result = self.run_main_mask({"invivo": False})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("NNUNET:MOUSE_BETNNUNET", result.stdout + result.stderr)
+        self.assertNotIn("BET:MOUSE_BRAINEXTRACTION", result.stdout + result.stderr)
 
     def test_main_supplied_mask_bypasses_extraction(self):
         result = self.run_main_mask({"data_masked": True}, with_mask=True)

@@ -130,6 +130,59 @@ class WorkflowTests(unittest.TestCase):
         for task in prepare_tasks:
             self.assertEqual(len(list(task.glob("*__forward_b0.nii.gz"))), 1)
 
+    def test_cli_invivo_values_select_default_eddy_mask(self):
+        self.create_stub_inputs()
+        for value, expected, excluded in (
+            ("true", "EDDY_BRAIN_MASK:BET", "EDDY_BRAIN_MASK:NNUNET"),
+            ("false", "EDDY_BRAIN_MASK:NNUNET", "EDDY_BRAIN_MASK:BET"),
+        ):
+            with self.subTest(invivo=value):
+                output = self.run_nextflow(
+                    "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+                    "-stub-run", "--input", str(self.root / "input"), "--invivo", value,
+                )
+                self.assertIn(expected, output)
+                self.assertNotIn(excluded, output)
+                self.assertEqual(output.count("CORRECTED "), 2)
+
+    def test_params_invivo_booleans_select_default_eddy_mask(self):
+        self.create_stub_inputs()
+        params = self.root / "params.json"
+        for value, expected, excluded in (
+            (True, "EDDY_BRAIN_MASK:BET", "EDDY_BRAIN_MASK:NNUNET"),
+            (False, "EDDY_BRAIN_MASK:NNUNET", "EDDY_BRAIN_MASK:BET"),
+        ):
+            with self.subTest(invivo=value):
+                params.write_text(json.dumps({"invivo": value}))
+                output = self.run_nextflow(
+                    "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+                    "-stub-run", "-params-file", str(params), "--input", str(self.root / "input"),
+                )
+                self.assertIn(expected, output)
+                self.assertNotIn(excluded, output)
+                self.assertEqual(output.count("CORRECTED "), 2)
+
+    def test_invalid_invivo_rejected_by_topup_subworkflow(self):
+        self.create_stub_inputs()
+        result = self.invoke_nextflow(
+            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-stub-run", "--input", str(self.root / "input"),
+            "--invivo", "invalid", "--eddy_mask_method", "nnunet",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invivo must be true or false, got 'invalid'", result.stdout + result.stderr)
+
+    def test_explicit_antspynet_overrides_invivo_false(self):
+        self.create_stub_inputs()
+        output = self.run_nextflow(
+            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-stub-run", "--input", str(self.root / "input"),
+            "--invivo", "false", "--eddy_mask_method", "antspynet",
+        )
+        self.assertIn("EDDY_BRAIN_MASK:BET", output)
+        self.assertNotIn("EDDY_BRAIN_MASK:NNUNET", output)
+        self.assertEqual(output.count("CORRECTED "), 2)
+
     def test_invivo_profile_selects_anatomical_eddy_mask_in_main(self):
         self.create_stub_inputs()
         for subject in ("one", "two"):
@@ -146,6 +199,27 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("TOPUP_EDDY:EDDY_BRAIN_MASK:BET", output)
         self.assertNotIn("TOPUP_EDDY:EDDY_BRAIN_MASK:NNUNET", output)
         self.assertIn("BET:MOUSE_BRAINEXTRACTION", output)
+
+    def test_main_cli_invivo_false_selects_both_nnunet_masks(self):
+        self.create_stub_inputs()
+        params = self.root / "params.json"
+        params.write_text(json.dumps({
+            "run_denoising": False,
+            "run_n4": False,
+            "run_resampling": False,
+            "run_tracking": False,
+            "run_fodf_metrics": False,
+        }))
+        output = self.run_nextflow(
+            "main.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-c", str(ROOT / "test/brain_mask/main.config"),
+            "-stub-run", "-params-file", str(params),
+            "--input", str(self.root / "input"),
+            "--outdir", str(self.root / "out"), "--run_topup", "--invivo", "false",
+        )
+        self.assertIn("TOPUP_EDDY:EDDY_BRAIN_MASK:NNUNET", output)
+        self.assertIn("NNUNET:MOUSE_BETNNUNET", output)
+        self.assertNotIn("BET:MOUSE_BRAINEXTRACTION", output)
 
     def test_invivo_from_params_file_preserves_explicit_method(self):
         self.create_stub_inputs()

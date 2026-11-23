@@ -6,7 +6,7 @@ include { forwardInputs } from './subworkflows/local/topup/discovery.nf'
 include { UTILS_EXTRACTB0 } from './modules/nf-neuro/utils/extractb0/main.nf'
 include { NNUNET } from './subworkflows/local/nnunet/main.nf'
 include { BET } from './subworkflows/local/bet/main.nf'
-include { eddyMaskMethod } from './subworkflows/local/brain_mask/validation.nf'
+include { eddyMaskMethod; parseBoolean } from './subworkflows/local/brain_mask/validation.nf'
 include { MOUSE_N4 } from './modules/local/mouse/n4/main.nf'
 include { IMAGE_RESAMPLE as RESAMPLE_DWI} from './modules/nf-neuro/image/resample/main.nf'
 include { IMAGE_RESAMPLE as RESAMPLE_MASK} from './modules/nf-neuro/image/resample/main.nf'
@@ -33,16 +33,6 @@ include { MOUSE_COMBINESTATS as COMBINESTATS_AMBA_LR } from './modules/local/mou
 include { MOUSE_COMBINESTATS as COMBINESTATS_MERGED} from './modules/local/mouse/combinestats/main.nf'
 include { QC_MULTIQC } from "./modules/nf-neuro/qc/multiqc/main.nf"
 include { PRE_QC } from './modules/local/mouse/preqc/main.nf'
-
-def topupEnabled(value, String name) {
-    if (value instanceof Boolean) {
-        return value
-    }
-    if (value instanceof String && value.toLowerCase() in ['true', 'false']) {
-        return value.toBoolean()
-    }
-    throw new IllegalArgumentException("${name} must be true or false, got '${value}'")
-}
 
 def topupB0Threshold(value) {
     int threshold
@@ -98,7 +88,7 @@ workflow get_data {
         }
         input = file(params.input)
         // ** Loading all files. ** //
-        if (topupEnabled(params.run_topup, 'run_topup')) {
+        if (parseBoolean(params.run_topup, 'run_topup')) {
             dwi_channel = Channel.fromPath("$input/**/*dwi.{nii.gz,bval,bvec}")
                 .map { path -> [path.parent.name, path] }
                 .groupTuple()
@@ -137,14 +127,15 @@ workflow {
 
     log.warn('During the first execution, sf-mouse may take some time to download the necessary modules.')
     log.info("Uses GPU: $params.use_gpu")
-    do_topup = topupEnabled(params.run_topup, 'run_topup')
-    do_eddy = topupEnabled(params.run_eddy, 'run_eddy')
+    do_topup = parseBoolean(params.run_topup, 'run_topup')
+    do_eddy = parseBoolean(params.run_eddy, 'run_eddy')
+    is_invivo = parseBoolean(params.invivo, 'invivo')
     if (do_topup) {
-        topupEnabled(params.topup_run_qc, 'topup_run_qc')
-        topupEnabled(params.use_gpu, 'use_gpu')
+        parseBoolean(params.topup_run_qc, 'topup_run_qc')
+        parseBoolean(params.use_gpu, 'use_gpu')
         topupB0Threshold(params.b0_threshold)
         eddyBRange(params.eddy_b_range)
-        eddyMaskMethod(params.eddy_mask_method, params.invivo)
+        eddyMaskMethod(params.eddy_mask_method, is_invivo)
     }
     // Define channel for multiqc files
     ch_multiqc_files = Channel.empty()
@@ -225,7 +216,7 @@ workflow {
     }
     UTILS_EXTRACTB0(ch_after_eddy)
 
-    if (params.invivo) {
+    if (is_invivo) {
         BET(data.anat)
         ch_mask = BET.out.mask
     }
