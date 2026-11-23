@@ -103,17 +103,6 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(len(list(task.glob("*__topup_corrected.nii.gz"))), 1)
             self.assertTrue((task / "sample_dwi.bval").exists())
 
-    def test_antspynet_eddy_mask_uses_corrected_forward_b0(self):
-        self.create_stub_inputs()
-        output = self.run_nextflow(
-            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
-            "-stub-run", "--input", str(self.root / "input"), "--eddy_mask_method", "antspynet",
-        )
-        self.assertIn("PREPROC_EXTRACTFORWARDB0", output)
-        self.assertIn("EDDY_BRAIN_MASK:BET", output)
-        self.assertNotIn("PREPROC_APPLYTOPUP", output)
-        self.assertEqual(output.count("CORRECTED "), 2)
-
     def test_invivo_defaults_to_antspynet_eddy_mask(self):
         self.create_stub_inputs()
         output = self.run_nextflow(
@@ -130,37 +119,27 @@ class WorkflowTests(unittest.TestCase):
         for task in prepare_tasks:
             self.assertEqual(len(list(task.glob("*__forward_b0.nii.gz"))), 1)
 
-    def test_cli_invivo_values_select_default_eddy_mask(self):
+    def test_cli_invivo_false_selects_default_eddy_mask(self):
         self.create_stub_inputs()
-        for value, expected, excluded in (
-            ("true", "EDDY_BRAIN_MASK:BET", "EDDY_BRAIN_MASK:NNUNET"),
-            ("false", "EDDY_BRAIN_MASK:NNUNET", "EDDY_BRAIN_MASK:BET"),
-        ):
-            with self.subTest(invivo=value):
-                output = self.run_nextflow(
-                    "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
-                    "-stub-run", "--input", str(self.root / "input"), "--invivo", value,
-                )
-                self.assertIn(expected, output)
-                self.assertNotIn(excluded, output)
-                self.assertEqual(output.count("CORRECTED "), 2)
+        output = self.run_nextflow(
+            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-stub-run", "--input", str(self.root / "input"), "--invivo", "false",
+        )
+        self.assertIn("EDDY_BRAIN_MASK:NNUNET", output)
+        self.assertNotIn("EDDY_BRAIN_MASK:BET", output)
+        self.assertEqual(output.count("CORRECTED "), 2)
 
-    def test_params_invivo_booleans_select_default_eddy_mask(self):
+    def test_params_invivo_true_selects_default_eddy_mask(self):
         self.create_stub_inputs()
         params = self.root / "params.json"
-        for value, expected, excluded in (
-            (True, "EDDY_BRAIN_MASK:BET", "EDDY_BRAIN_MASK:NNUNET"),
-            (False, "EDDY_BRAIN_MASK:NNUNET", "EDDY_BRAIN_MASK:BET"),
-        ):
-            with self.subTest(invivo=value):
-                params.write_text(json.dumps({"invivo": value}))
-                output = self.run_nextflow(
-                    "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
-                    "-stub-run", "-params-file", str(params), "--input", str(self.root / "input"),
-                )
-                self.assertIn(expected, output)
-                self.assertNotIn(excluded, output)
-                self.assertEqual(output.count("CORRECTED "), 2)
+        params.write_text(json.dumps({"invivo": True}))
+        output = self.run_nextflow(
+            "test/topup/workflow.nf", "-c", str(ROOT / "test/topup/nextflow.config"),
+            "-stub-run", "-params-file", str(params), "--input", str(self.root / "input"),
+        )
+        self.assertIn("EDDY_BRAIN_MASK:BET", output)
+        self.assertNotIn("EDDY_BRAIN_MASK:NNUNET", output)
+        self.assertEqual(output.count("CORRECTED "), 2)
 
     def test_invalid_invivo_rejected_by_topup_subworkflow(self):
         self.create_stub_inputs()
@@ -179,8 +158,10 @@ class WorkflowTests(unittest.TestCase):
             "-stub-run", "--input", str(self.root / "input"),
             "--invivo", "false", "--eddy_mask_method", "antspynet",
         )
+        self.assertIn("PREPROC_EXTRACTFORWARDB0", output)
         self.assertIn("EDDY_BRAIN_MASK:BET", output)
         self.assertNotIn("EDDY_BRAIN_MASK:NNUNET", output)
+        self.assertNotIn("PREPROC_APPLYTOPUP", output)
         self.assertEqual(output.count("CORRECTED "), 2)
 
     def test_invivo_profile_selects_anatomical_eddy_mask_in_main(self):

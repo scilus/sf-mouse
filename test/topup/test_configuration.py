@@ -10,6 +10,18 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ConfigurationTests(unittest.TestCase):
+    def test_topup_validation_matrix(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            result = subprocess.run(
+                ["nextflow", "-log", str(root / "nextflow.log"), "run",
+                 str(ROOT / "test/topup/validation.nf"), "-work-dir", str(root / "work")],
+                cwd=root, env={**os.environ, "NXF_ANSI_LOG": "false"},
+                capture_output=True, text=True, timeout=180,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("TOPUP_VALIDATION_TESTS_PASSED", result.stdout)
+
     def test_topup_parameter_defaults(self):
         with tempfile.TemporaryDirectory() as temporary:
             result = subprocess.run(

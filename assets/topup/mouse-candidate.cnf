@@ -1,4 +1,4 @@
-# Experimental mouse-brain candidate; see README for provenance and limitations.
+# Experimental mouse-brain candidate.
 # FSL b02b0_1.cnf with warpres and fwhm divided by 10.
 --warpres=2,1.6,1.4,1.2,1,0.6,0.4,0.4,0.4
 --subsamp=1,1,1,1,1,1,1,1,1

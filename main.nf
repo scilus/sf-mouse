@@ -34,31 +34,26 @@ include { MOUSE_COMBINESTATS as COMBINESTATS_MERGED} from './modules/local/mouse
 include { QC_MULTIQC } from "./modules/nf-neuro/qc/multiqc/main.nf"
 include { PRE_QC } from './modules/local/mouse/preqc/main.nf'
 
-def topupB0Threshold(value) {
-    int threshold
+def positiveInteger(value, String message) {
+    int number
     try {
-        threshold = Integer.parseInt(value.toString())
+        number = Integer.parseInt(value.toString())
     } catch (NumberFormatException | NullPointerException e) {
-        throw new IllegalArgumentException("b0_threshold must be a positive integer when run_topup is enabled", e)
+        throw new IllegalArgumentException(message, e)
     }
-    if (threshold <= 0) {
-        throw new IllegalArgumentException("b0_threshold must be a positive integer when run_topup is enabled")
+    if (number <= 0) {
+        throw new IllegalArgumentException(message)
     }
-    threshold
+    number
+}
+
+def topupB0Threshold(value) {
+    positiveInteger(value, "b0_threshold must be a positive integer when run_topup is enabled")
 }
 
 def eddyBRange(value) {
     if (value == null) return null
-    int range
-    try {
-        range = Integer.parseInt(value.toString())
-    } catch (NumberFormatException e) {
-        throw new IllegalArgumentException("eddy_b_range must be a positive integer", e)
-    }
-    if (range <= 0) {
-        throw new IllegalArgumentException("eddy_b_range must be a positive integer")
-    }
-    range
+    positiveInteger(value, "eddy_b_range must be a positive integer")
 }
 
 

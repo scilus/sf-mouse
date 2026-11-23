@@ -76,12 +76,10 @@ class BrainMaskTests(unittest.TestCase):
         )
 
     def test_invalid_eddy_shell_range_is_rejected(self):
-        for value in ("0", "nope", "150;echo"):
-            with self.subTest(value=value):
-                self.assertIn(
-                    "eddy_b_range must be a positive integer",
-                    self.check_invalid("--run_topup", "--eddy_b_range", value),
-                )
+        self.assertIn(
+            "eddy_b_range must be a positive integer",
+            self.check_invalid("--run_topup", "--eddy_b_range", "150;echo"),
+        )
 
     def run_main_mask(self, options, with_mask=False, cli_args=()):
         subject = self.root / "input" / "subject"
