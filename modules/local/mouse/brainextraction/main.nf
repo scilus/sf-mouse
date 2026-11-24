@@ -27,7 +27,6 @@ process MOUSE_BRAINEXTRACTION {
 
     stub:
     def prefix = task.ext.prefix ?: "${meta.id}"
-
     """
     antsMouseBrainExtraction -h
 
