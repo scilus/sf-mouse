@@ -361,5 +361,5 @@ workflow {
         return tuple(meta, files)
     }
 
-    QC_MULTIQC(ch_multiqc_files, [], ch_multiqc_config.toList(), [], channel.fromPath("${projectDir}/assets/sf-mouse-light-logo.png").toList(), [], [])
+    QC_MULTIQC(ch_multiqc_files, channel.fromPath("${projectDir}/assets/multiqc_custom.css", checkIfExists: true).toList(), ch_multiqc_config.toList(), [], channel.fromPath("${projectDir}/assets/sf-mouse-light-logo.png").toList(), [], [])
 }

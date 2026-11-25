@@ -38,6 +38,31 @@ process QC_MULTIQC {
     def subcortical_rois = task.ext.subcortical_rois ? "--subcortical-rois ${task.ext.subcortical_rois}" : ''
 
     """
+    fd_plot_args=()
+    fd_files=(*dwi_eddy_restricted_movement_rms.txt)
+    if [[ -n "$single_subject" && -f "\${fd_files[0]}" ]]; then
+        fd_ymax=\$(awk '
+            NF == 0 { next }
+            NF != 2 || \$2 !~ /^[+]?[0-9]*[.]?[0-9]+([eE][+-]?[0-9]+)?\$/ {
+                print "Invalid framewise displacement in " FILENAME ":" FNR > "/dev/stderr"
+                invalid = 1
+                exit 1
+            }
+            { count++; if (\$2 > maximum) maximum = \$2 }
+            END {
+                if (invalid) exit 1
+                if (!count) {
+                    print "No framewise displacement values found." > "/dev/stderr"
+                    exit 1
+                }
+                # A zero-motion series still needs a nonzero axis range.
+                printf "%.1e", (maximum > 0 ? maximum * 1.2 : 0.001)
+            }
+        ' "\${fd_files[@]}")
+        # Keep MultiQC's annotation padding within the rounded ceiling.
+        fd_plot_args=(--cl-config "custom_plot_config: {fd_single_subject_plot: {ymin: 0, ymax: \${fd_ymax}, y_clipmax: \${fd_ymax}}}")
+    fi
+
     multiqc \\
         --force \\
         $args \\
@@ -50,6 +75,7 @@ process QC_MULTIQC {
         $single_subject \\
         $atlas_name \\
         $subcortical_rois \\
+        "\${fd_plot_args[@]}" \\
         .
 
     cat <<-END_VERSIONS > versions.yml

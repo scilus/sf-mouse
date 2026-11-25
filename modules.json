@@ -67,7 +67,8 @@
                         "git_sha": "a7ff2bbe8248fbddbe543c1e8ecb981bf2ceee47",
                         "installed_by": [
                             "modules"
-                        ]
+                        ],
+                        "patch": "modules/nf-neuro/qc/multiqc/qc-multiqc.diff"
                     },
                     "reconst/dtimetrics": {
                         "branch": "main",

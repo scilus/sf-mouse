@@ -86,6 +86,7 @@ workflow TOPUP_EDDY {
     ch_qc = PREPROC_TOPUP.out.mqc.map { meta, qc -> [[id: meta.id], qc] }
         .mix(
             PREPROC_EDDY.out.dwi_eddy_mqc.map { meta, qc -> [[id: meta.id], qc] },
+            PREPROC_EDDY.out.dwi_eddy_volumes_mqc.map { meta, qc -> [[id: meta.id], qc] },
             PREPROC_EDDY.out.eddy_fd_mqc.map { meta, qc -> [[id: meta.id], qc] }
         )
 

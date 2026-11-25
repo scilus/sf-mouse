@@ -20,6 +20,95 @@ Changes in 'preproc/topup/main.nf':
      def encoding = meta.dir ?: (task.ext.encoding ?: "")
      def readout = meta.readout ?: (task.ext.readout ?: "")
      def b0_thr_extract_b0 = task.ext.b0_thr_extract_b0 ?: ""
+@@ -78,16 +78,51 @@
+         axial_dim=\$((\$axial_dim / 2))
+         sagittal_dim=\$((\$sagittal_dim / 2))
+ 
++        scil_volume_math lower_threshold_otsu ${prefix}__b0_mean_viz.nii.gz ${prefix}__qc_foreground_mask.nii.gz
++
+         fslsplit ${prefix}__corrected_b0s_viz.nii.gz ${prefix}__ -t
+-        for image in b0_mean_viz rev_b0_mean_viz 0000 0001;
++        normalize_pair_for_qc() {
++            local before_image=\$1
++            local after_image=\$2
++            local before_output=\$3
++            local after_output=\$4
++            local before_stats=\$(fslstats "\${before_image}" -k ${prefix}__qc_foreground_mask.nii.gz -P 50 -P 99)
++            local after_stats=\$(fslstats "\${after_image}" -k ${prefix}__qc_foreground_mask.nii.gz -P 50 -P 99)
++            local before_median before_p99 after_median after_p99
++            read -r before_median before_p99 <<< "\${before_stats}"
++            read -r after_median after_p99 <<< "\${after_stats}"
++
++            if ! awk -v bm="\${before_median}" -v bp="\${before_p99}" \
++                -v am="\${after_median}" -v ap="\${after_p99}" \
++                'BEGIN { exit !(bm > 0 && bp > 0 && am > 0 && ap > 0) }'; then
++                echo "Could not calculate positive masked intensity percentiles for QC images." >&2
++                return 1
++            fi
++
++            local display_range=\$(awk -v bm="\${before_median}" -v bp="\${before_p99}" \
++                -v am="\${after_median}" -v ap="\${after_p99}" \
++                'BEGIN { a=bp/bm; b=ap/am; print (a > b ? a : b) }')
++            fslmaths "\${before_image}" -thr 0 -div "\${before_median}" -div "\${display_range}" \
++                -min 1 -thr 0.02 -sqrt -mul 255 "\${before_output}" -odt char
++            fslmaths "\${after_image}" -thr 0 -div "\${after_median}" -div "\${display_range}" \
++                -min 1 -thr 0.02 -sqrt -mul 255 "\${after_output}" -odt char
++        }
++
++        normalize_pair_for_qc \
++            ${prefix}__b0_mean_viz.nii.gz ${prefix}__0000.nii.gz \
++            ${prefix}__forward_before.nii.gz ${prefix}__forward_after.nii.gz
++        normalize_pair_for_qc \
++            ${prefix}__rev_b0_mean_viz.nii.gz ${prefix}__0001.nii.gz \
++            ${prefix}__reverse_before.nii.gz ${prefix}__reverse_after.nii.gz
++
++        for image in forward_before forward_after reverse_before reverse_after;
+         do
+-            viz_params="--display_slice_number --display_lr --size 256 256"
+-            scil_volume_math normalize_max ${prefix}__\${image}.nii.gz ${prefix}__\${image}_norm.nii.gz
+-            scil_viz_volume_screenshot ${prefix}__\${image}_norm.nii.gz ${prefix}__\${image}_coronal.png \${viz_params} --slices \${coronal_dim} --axis coronal
+-            scil_viz_volume_screenshot ${prefix}__\${image}_norm.nii.gz ${prefix}__\${image}_axial.png \${viz_params} --slices \${axial_dim} --axis axial
+-            scil_viz_volume_screenshot ${prefix}__\${image}_norm.nii.gz ${prefix}__\${image}_sagittal.png \${viz_params} --slices \${sagittal_dim} --axis sagittal
+-
+-            if [ \$image == "b0_mean_viz" ] || [ \$image == "rev_b0_mean_viz" ];
++            viz_params="--display_slice_number --display_lr --size 512 512"
++            scil_viz_volume_screenshot ${prefix}__\${image}.nii.gz ${prefix}__\${image}_coronal.png \${viz_params} --slices \${coronal_dim} --axis coronal
++            scil_viz_volume_screenshot ${prefix}__\${image}.nii.gz ${prefix}__\${image}_axial.png \${viz_params} --slices \${axial_dim} --axis axial
++            scil_viz_volume_screenshot ${prefix}__\${image}.nii.gz ${prefix}__\${image}_sagittal.png \${viz_params} --slices \${sagittal_dim} --axis sagittal
++
++            if [[ \$image == *_before ]];
+             then
+                 title="Before"
+             else
+@@ -98,20 +133,23 @@
+                     ${prefix}__\${image}_axial_slice_\${axial_dim}.png  \
+                     ${prefix}__\${image}_sagittal_slice_\${sagittal_dim}.png \
+                     ${prefix}__\${image}.png
+-            convert -annotate +20+230 "\${title}" -fill white -pointsize 30 ${prefix}__\${image}.png ${prefix}__\${image}.png
++            convert -annotate +80+45 "\${title}" -fill white -pointsize 30 ${prefix}__\${image}.png ${prefix}__\${image}.png
+         done
+ 
+-        convert -delay 10 -loop 0 -morph 10 \
+-                ${prefix}__b0_mean_viz.png ${prefix}__0000.png ${prefix}__b0_mean_viz.png \
++        convert -delay 80 -loop 0 \
++                ${prefix}__forward_before.png ${prefix}__forward_after.png \
+                 ${prefix}__b0_topup_mqc.gif
+ 
+-        convert  -delay 10 -loop 0 -morph 10 \
+-                ${prefix}__rev_b0_mean_viz.png ${prefix}__0001.png ${prefix}__rev_b0_mean_viz.png \
++        convert -delay 80 -loop 0 \
++                ${prefix}__reverse_before.png ${prefix}__reverse_after.png \
+                 ${prefix}__rev_b0_topup_mqc.gif
+     fi
+ 
+     rm -rf *png
+     rm -rf *norm*
++    rm -f ${prefix}__forward_before.nii.gz ${prefix}__forward_after.nii.gz \
++        ${prefix}__reverse_before.nii.gz ${prefix}__reverse_after.nii.gz
++    rm -f ${prefix}__qc_foreground_mask.nii.gz
+ 
+     cat <<-END_VERSIONS > versions.yml
+     "${task.process}":
 
 Changes in 'preproc/topup/meta.yml':
 --- modules/nf-neuro/preproc/topup/meta.yml
