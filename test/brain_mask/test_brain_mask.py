@@ -113,10 +113,10 @@ class BrainMaskTests(unittest.TestCase):
         self.assertEqual(len(tasks), 1)
         self.assertTrue((tasks[0].parent / "sample_mask.nii.gz").exists())
 
-    def test_main_invivo_takes_precedence_over_supplied_mask(self):
+    def test_main_invivo_aligns_supplied_mask(self):
         result = self.run_main_mask({"invivo": True, "data_masked": True}, with_mask=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("BET:MOUSE_BRAINEXTRACTION", result.stdout + result.stderr)
+        self.assertIn("INVIVO_MASK:MOUSE_ALIGNANATMASK", result.stdout + result.stderr)
         self.assertNotIn("NNUNET:", result.stdout + result.stderr)
 
     def test_main_cli_invivo_false_uses_nnunet(self):
