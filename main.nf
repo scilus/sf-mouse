@@ -1,9 +1,13 @@
 #!/usr/bin/env nextflow
 include { DENOISING_MPPCA } from './modules/nf-neuro/denoising/mppca/main.nf'
 include { PREPROC_SINGLEEDDY } from './modules/local/preproc/singleeddy/main.nf'
+include { TOPUP_EDDY } from './subworkflows/local/topup/main.nf'
+include { forwardInputs } from './subworkflows/local/topup/discovery.nf'
 include { UTILS_EXTRACTB0 } from './modules/nf-neuro/utils/extractb0/main.nf'
-include { NNUNET } from './subworkflows/local/nnunet/'
-include { BET } from './subworkflows/local/bet/main.nf'
+include { NNUNET } from './subworkflows/local/nnunet/main.nf'
+include { eddyMaskMethod; parseBoolean } from './subworkflows/local/brain_mask/validation.nf'
+include { INVIVO_MASK } from './subworkflows/local/invivomask/main.nf'
+include { parse_invivo_register_anat } from './modules/local/mouse/alignanatmask/main.nf'
 include { MOUSE_N4 } from './modules/local/mouse/n4/main.nf'
 include { IMAGE_RESAMPLE as RESAMPLE_DWI} from './modules/nf-neuro/image/resample/main.nf'
 include { IMAGE_RESAMPLE as RESAMPLE_MASK} from './modules/nf-neuro/image/resample/main.nf'
@@ -30,6 +34,28 @@ include { MOUSE_COMBINESTATS as COMBINESTATS_AMBA_LR } from './modules/local/mou
 include { MOUSE_COMBINESTATS as COMBINESTATS_MERGED} from './modules/local/mouse/combinestats/main.nf'
 include { QC_MULTIQC } from "./modules/nf-neuro/qc/multiqc/main.nf"
 include { PRE_QC } from './modules/local/mouse/preqc/main.nf'
+
+def positiveInteger(value, String message) {
+    int number
+    try {
+        number = Integer.parseInt(value.toString())
+    } catch (NumberFormatException | NullPointerException e) {
+        throw new IllegalArgumentException(message, e)
+    }
+    if (number <= 0) {
+        throw new IllegalArgumentException(message)
+    }
+    number
+}
+
+def topupB0Threshold(value) {
+    positiveInteger(value, "b0_threshold must be a positive integer when run_topup is enabled")
+}
+
+def eddyBRange(value) {
+    if (value == null) return null
+    positiveInteger(value, "eddy_b_range must be a positive integer")
+}
 
 
 workflow get_data {
@@ -58,9 +84,16 @@ workflow get_data {
         }
         input = file(params.input)
         // ** Loading all files. ** //
-        dwi_channel = Channel.fromFilePairs("$input/**/*dwi.{nii.gz,bval,bvec}", size: 3, flat: true)
-                        { it.parent.name }
-                        .map{ sid, bvals, bvecs, dwi -> [ [id: sid], dwi, bvals, bvecs ] } // Reordering the inputs.
+        if (parseBoolean(params.run_topup, 'run_topup')) {
+            dwi_channel = Channel.fromPath("$input/**/*dwi.{nii.gz,bval,bvec}")
+                .map { path -> [path.parent.name, path] }
+                .groupTuple()
+                .map { sid, files -> forwardInputs(sid, files) }
+                .ifEmpty { error "No forward DWI inputs found in ${input}" }
+        } else {
+            dwi_channel = Channel.fromFilePairs("$input/**/*dwi.{nii.gz,bval,bvec}", size: 3, flat: true) { it.parent.name }
+                            .map{ sid, bvals, bvecs, dwi -> [ [id: sid], dwi, bvals, bvecs ] } // Reordering the inputs.
+        }
 
         mask_channel = Channel.fromPath("$input/**/*mask.nii.gz")
                         .map { mask_file -> def sid = mask_file.parent.name
@@ -90,16 +123,31 @@ workflow {
 
     log.warn('During the first execution, sf-mouse may take some time to download the necessary modules.')
     log.info("Uses GPU: $params.use_gpu")
+    do_topup = parseBoolean(params.run_topup, 'run_topup')
+    do_eddy = parseBoolean(params.run_eddy, 'run_eddy')
+    is_invivo = parseBoolean(params.invivo, 'invivo')
+    if (do_topup) {
+        parseBoolean(params.topup_run_qc, 'topup_run_qc')
+        parseBoolean(params.use_gpu, 'use_gpu')
+        topupB0Threshold(params.b0_threshold)
+        eddyBRange(params.eddy_b_range)
+        eddyMaskMethod(params.eddy_mask_method, is_invivo)
+    }
     // Define channel for multiqc files
     ch_multiqc_files = Channel.empty()
     ch_multiqc_config = Channel.fromPath("$projectDir/assets/multiqc_config.yml", checkIfExists: true)
 
-    // ** Now call your input workflow to fetch your files ** //
-    data = get_data()
-
     if ( params.use_fodf_for_tracking && ! params.run_tracking ) {
         error "The parameter use_fodf_for_tracking cannot be enabled if run_tracking is disabled."
     }
+    if ( do_topup && !do_eddy ) {
+        error "The parameter run_topup requires run_eddy."
+    }
+    if ( do_topup && !params.topup_config && !params.topup_config_file ) {
+        error "Provide topup_config for a container preset or topup_config_file for a custom configuration."
+    }
+    // ** Now call your input workflow to fetch your files ** //
+    data = get_data()
 
     ch_dwi_bvalbvec = data.dwi
         .multiMap { meta, dwi, bval, bvec ->
@@ -110,7 +158,6 @@ workflow {
         }
     ch_ref_rgb = data.template_rgb
     ch_lut = data.lut
-    ch_bet = data.anat
     ch_mask = Channel.empty()
 
     if ( params.run_preqc ) {
@@ -122,6 +169,10 @@ workflow {
             ch_after_preqc = PRE_QC.out.dwi
             bvs_after_preqc = PRE_QC.out.bvs
             
+        }
+        else if (do_topup) {
+            ch_after_preqc = ch_dwi_bvalbvec.dwi
+            bvs_after_preqc = ch_dwi_bvalbvec.bvs_files
         }
         else {
             ch_after_preqc = Channel.empty()
@@ -144,7 +195,12 @@ workflow {
     }
 
     ch_eddy = ch_after_denoising.join(bvs_after_preqc)
-    if (params.run_eddy){
+    if (do_topup) {
+        TOPUP_EDDY(data.dwi, ch_eddy, file("${projectDir}/modules/local/preproc/validatereverse/validate_reverse_dwi.py", checkIfExists: true), data.mask)
+        ch_after_eddy = TOPUP_EDDY.out.dwi
+        ch_multiqc_files = ch_multiqc_files.mix(TOPUP_EDDY.out.qc)
+    }
+    else if (do_eddy){
         PREPROC_SINGLEEDDY(ch_eddy)
         ch_after_eddy = PREPROC_SINGLEEDDY.out.dwi_corrected.join(
             PREPROC_SINGLEEDDY.out.bval_corrected).join(
@@ -156,21 +212,22 @@ workflow {
     }
     UTILS_EXTRACTB0(ch_after_eddy)
 
-    if (params.invivo) {
-        BET(ch_bet)
-        ch_mask = BET.out.mask
+    if (is_invivo) {
+        def register_anat = parse_invivo_register_anat(params.invivo_register_anat)
+        INVIVO_MASK(UTILS_EXTRACTB0.out.b0, data.anat, data.mask, register_anat,
+            file("${projectDir}/modules/local/mouse/alignanatmask/validate_grids.py", checkIfExists: true))
+        ch_mask = INVIVO_MASK.out.mask
     }
-    else if ( params.data_masked ) {
+    else if (params.data_masked) {
         ch_mask = data.mask
     }
     else {
         ch_nnunet = ch_after_eddy.join(UTILS_EXTRACTB0.out.b0)
-        .join(data.mask, by: 0, remainder: true)
-                .map { meta, dwi, bval, bvec, b0, mask ->   
-                    [meta, dwi, bval, b0, mask ?: [   ]]}
-        
+            .join(data.mask, by: 0, remainder: true)
+            .map { meta, dwi, bval, bvec, b0, mask ->
+                [meta, dwi, bval, b0, mask ?: []]
+            }
         NNUNET(ch_nnunet)
-        
         ch_mask = NNUNET.out.mask
     }
 
@@ -304,5 +361,5 @@ workflow {
         return tuple(meta, files)
     }
 
-    QC_MULTIQC(ch_multiqc_files, [], ch_multiqc_config.toList(), [], channel.fromPath("${projectDir}/assets/sf-mouse-light-logo.png").toList(), [], [])
+    QC_MULTIQC(ch_multiqc_files, channel.fromPath("${projectDir}/assets/multiqc_custom.css", checkIfExists: true).toList(), ch_multiqc_config.toList(), [], channel.fromPath("${projectDir}/assets/sf-mouse-light-logo.png").toList(), [], [])
 }

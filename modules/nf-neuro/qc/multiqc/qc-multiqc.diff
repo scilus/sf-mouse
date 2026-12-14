@@ -1,0 +1,75 @@
+Changes in component 'nf-neuro/qc/multiqc'
+Changes in 'qc/multiqc/main.nf':
+--- modules/nf-neuro/qc/multiqc/main.nf
++++ modules/nf-neuro/qc/multiqc/main.nf
+@@ -27,7 +27,7 @@
+ 
+     script:
+     def args = task.ext.args ?: ''
+-    def prefix = task.ext.prefix ? "$task.ext.prefix-${workflow.start.format('yyMMdd-HHmm')}" : "${meta.id}-${workflow.start.format('yyMMdd-HHmm')}"
++    def prefix = "--filename ${meta.id}_multiqc_report"
+     def config = multiqc_config ? "--config $multiqc_config" : ''
+     def extra_config = extra_multiqc_config ? "--config $extra_multiqc_config" : ''
+     def logo = multiqc_logo ? "--cl-config 'custom_logo: \"${multiqc_logo}\"'" : ''
+@@ -38,11 +38,36 @@
+     def subcortical_rois = task.ext.subcortical_rois ? "--subcortical-rois ${task.ext.subcortical_rois}" : ''
+ 
+     """
++    fd_plot_args=()
++    fd_files=(*dwi_eddy_restricted_movement_rms.txt)
++    if [[ -n "$single_subject" && -f "\${fd_files[0]}" ]]; then
++        fd_ymax=\$(awk '
++            NF == 0 { next }
++            NF != 2 || \$2 !~ /^[+]?[0-9]*[.]?[0-9]+([eE][+-]?[0-9]+)?\$/ {
++                print "Invalid framewise displacement in " FILENAME ":" FNR > "/dev/stderr"
++                invalid = 1
++                exit 1
++            }
++            { count++; if (\$2 > maximum) maximum = \$2 }
++            END {
++                if (invalid) exit 1
++                if (!count) {
++                    print "No framewise displacement values found." > "/dev/stderr"
++                    exit 1
++                }
++                # A zero-motion series still needs a nonzero axis range.
++                printf "%.1e", (maximum > 0 ? maximum * 1.2 : 0.001)
++            }
++        ' "\${fd_files[@]}")
++        # Keep MultiQC's annotation padding within the rounded ceiling.
++        fd_plot_args=(--cl-config "custom_plot_config: {fd_single_subject_plot: {ymin: 0, ymax: \${fd_ymax}, y_clipmax: \${fd_ymax}}}")
++    fi
++
+     multiqc \\
+         --force \\
+         $args \\
+         $config \\
+-        --filename ${prefix}.html \\
++        $prefix \\
+         $extra_config \\
+         $logo \\
+         $replace \\
+@@ -50,6 +75,7 @@
+         $single_subject \\
+         $atlas_name \\
+         $subcortical_rois \\
++        "\${fd_plot_args[@]}" \\
+         .
+ 
+     cat <<-END_VERSIONS > versions.yml
+
+Changes in 'qc/multiqc/meta.yml':
+--- modules/nf-neuro/qc/multiqc/meta.yml
++++ modules/nf-neuro/qc/multiqc/meta.yml
+@@ -29,6 +29,9 @@
+       description: |
+         If true, generates a subject-specific MultiQC report. If false, generates a global report.
+         This will change which module are run within MultiQC.
++        The framewise-displacement axis is capped at approximately 120% of the highest
++        relative restricted RMS value, rounded to two significant digits. An all-zero
++        series uses a 0.001 axis ceiling. Values and thresholds are not rescaled.
+       mandatory: false
+   - atlas_name:
+       type: string
+
+************************************************************

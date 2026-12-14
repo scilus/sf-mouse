@@ -40,6 +40,16 @@
             "fa_icon": "fas fa-cogs",
             "description": "Major options.",
             "properties": {
+                "invivo": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Use the in-vivo brain-mask workflow. A provided mask is used when present; otherwise a mask is generated from the optional anatomical image or, if absent, the DWI b=0."
+                },
+                "invivo_register_anat": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "When an anatomical image is available, rigidly register it to the DWI b=0 before transforming the brain mask, including a provided mask. If false, regrid the mask without registration when needed; anatomical alignment must already be correct. Has no effect without anatomy."
+                },
                 "use_preqc": {
                     "type": "boolean",
                     "default": false, 
@@ -78,6 +88,11 @@
                     "description": "Set it to false if you don't want to use eddy correction.",
                     "fa_icon": "fas fa-brain"
                 },
+                "run_topup": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Run topup before eddy using a reverse-phase acquisition; requires run_eddy."
+                },
                 "run_n4": {
                     "type": "boolean",
                     "default": true,
@@ -95,6 +110,66 @@
                     "default": true,
                     "description": "Set it to false if you don't want to run tractography.",
                     "fa_icon": "fas fa-brain"
+                }
+            }
+        },
+        "topup_options": {
+            "title": "Topup acquisition options",
+            "type": "object",
+            "description": "Fallback acquisition parameters used only when a subject's corresponding JSON sidecar is absent.",
+            "properties": {
+                "topup_forward_phase_encoding": {
+                    "type": "string",
+                    "enum": ["i", "j", "k"],
+                    "description": "Forward BIDS PhaseEncodingDirection."
+                },
+                "topup_forward_readout": {
+                    "type": "number",
+                    "minimum": 0.00005,
+                    "description": "Forward TotalReadoutTime in seconds."
+                },
+                "topup_reverse_phase_encoding": {
+                    "type": "string",
+                    "enum": ["i-", "j-", "k-"],
+                    "description": "Reverse BIDS PhaseEncodingDirection."
+                },
+                "topup_reverse_readout": {
+                    "type": "number",
+                    "minimum": 0.00005,
+                    "description": "Reverse TotalReadoutTime in seconds."
+                },
+                "topup_config": {
+                    "type": "string",
+                    "default": "b02b0.cnf",
+                    "description": "Topup configuration file available inside the process container."
+                },
+                "topup_config_file": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Custom topup configuration file, staged for each task and used instead of topup_config."
+                },
+                "topup_run_qc": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Generate topup and eddy quality-control visualizations."
+                }
+            }
+        },
+        "brain_mask_options": {
+            "title": "Brain mask options",
+            "type": "object",
+            "description": "Options for the pre-eddy mask when topup is enabled.",
+            "properties": {
+                "eddy_mask_method": {
+                    "type": "string",
+                    "enum": ["nnunet", "antspynet", "supplied"],
+                    "description": "Method for generating the Eddy brain mask when Topup is enabled. Defaults to antspynet for invivo data and nnunet otherwise. antspynet runs antsMouseBrainExtraction on the Topup-corrected forward b=0 image; supplied uses the input mask."
+                },
+                "eddy_b_range": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Optional eddy shell grouping range; otherwise eddy uses its default."
                 }
             }
         },
@@ -201,6 +276,12 @@
         },
         {
             "$ref": "#/$defs/skip_steps_options"
+        },
+        {
+            "$ref": "#/$defs/topup_options"
+        },
+        {
+            "$ref": "#/$defs/brain_mask_options"
         },
         {
             "$ref": "#/$defs/reconst_options"

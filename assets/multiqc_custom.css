@@ -1,0 +1,9 @@
+/* Display Topup/Eddy QC GIFs at ~70% of their native 1536 px width without resampling the files. */
+.mqc-section-topup_forward_qc .mqc-custom-content-image img,
+.mqc-section-topup_reverse_qc .mqc-custom-content-image img,
+.mqc-section-eddy_qc .mqc-custom-content-image img,
+.mqc-section-eddy_volumes_qc .mqc-custom-content-image img {
+  width: 1075px;
+  max-width: 100%;
+  height: auto;
+}

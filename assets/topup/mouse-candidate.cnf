@@ -1,0 +1,15 @@
+# Experimental mouse-brain candidate.
+# FSL b02b0_1.cnf with warpres and fwhm divided by 10.
+--warpres=2,1.6,1.4,1.2,1,0.6,0.4,0.4,0.4
+--subsamp=1,1,1,1,1,1,1,1,1
+--fwhm=0.8,0.6,0.4,0.3,0.3,0.2,0.1,0,0
+--miter=5,5,5,5,5,10,10,20,20
+--lambda=0.0005,0.0001,0.00001,0.0000015,0.0000005,0.0000005,0.00000005,0.0000000005,0.00000000001
+--ssqlambda=1
+--regmod=bending_energy
+--estmov=1,1,1,1,1,0,0,0,0
+--minmet=0,0,0,0,0,1,1,1,1
+--splineorder=3
+--numprec=double
+--interp=spline
+--scale=1

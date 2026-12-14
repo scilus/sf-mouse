@@ -1,0 +1,23 @@
+---
+name: preproc_extractforwardb0
+description: Extract the forward volume from topup's corrected b0 pair.
+keywords:
+  - topup
+  - b0
+input:
+  - meta:
+      type: map
+      description: Sample metadata
+  - corrected_b0s:
+      type: file
+      description: Topup corrected b0 pair, with the forward image first
+      pattern: "*.nii.gz"
+output:
+  - b0:
+      type: file
+      description: Corrected forward b0 image
+      pattern: "*__forward_b0.nii.gz"
+  - versions:
+      type: file
+      description: Software versions
+      pattern: versions.yml

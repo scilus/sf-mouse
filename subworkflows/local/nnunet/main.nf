@@ -7,7 +7,7 @@ include { MOUSE_REGRIDMASK } from '../../../modules/local/mouse/regridmask/main.
 workflow NNUNET {
 
     take:
-        ch_nnunet           // channel: [ val(meta), dwi, bval, b0, mask]
+        ch_nnunet           // channel: [ val(meta), dwi, bval, b0, mask ]
 
     main:
 
@@ -15,20 +15,11 @@ workflow NNUNET {
         ch_multiqc_files = Channel.empty()
 
         ch_dwi = ch_nnunet
-            .map { meta, dwi, bval, b0, mask ->   
-                [meta, dwi, bval, mask ?: [ ]]}
-    
+            .map { meta, dwi, bval, b0, mask -> [meta, dwi, bval, mask ?: []] }
         ch_b0 = ch_nnunet
-            .map { meta, dwi, bval, b0, mask ->   
-                [meta, b0]}
-        
-        ch_mask = ch_nnunet
-            .map { meta, dwi, bval, b0, mask ->   
-               [meta, mask ?: [ ]]}
-
+            .map { meta, dwi, bval, b0, mask -> [meta, b0] }
 
         IMAGE_POWDERAVERAGE(ch_dwi)
-
         PREPARE_NNUNET_B0(ch_b0)
         PREPARE_NNUNET_DWI(IMAGE_POWDERAVERAGE.out.pwd_avg)
 
